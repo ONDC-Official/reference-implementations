@@ -1,11 +1,11 @@
 {
   "name": "ondc-crypto-sdk-nodejs",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "A crypto utility for exposing signing and verification functions by ONDC",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "tsc && node test/replay.test.js",
     "build": "tsc",
     "run": "tsc && node lib/index.js",
     "format": "prettier --write \"src/**/*.ts\" \"lib/**/*.js\"",
