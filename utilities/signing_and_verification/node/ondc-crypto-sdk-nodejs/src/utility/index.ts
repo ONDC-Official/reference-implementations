@@ -96,6 +96,29 @@ const verifyMessage = async ({ signedString, signingString, publicKey }: IVerify
   }
 };
 
+/**
+ * Validates the (created) and (expires) validity window of an ONDC
+ * Authorization header against the current time.
+ *
+ * Without this check, isHeaderValid only verifies the Ed25519 signature, so a
+ * captured, validly-signed header could be replayed indefinitely
+ * (Authentication Bypass by Capture-replay, CERT-In Ref: CERTIn-18304926).
+ *
+ * A header is accepted only when now is within [created, expires]:
+ *  - rejected if created is in the future (not yet valid), or
+ *  - rejected if expires is in the past (already expired), or
+ *  - rejected if either timestamp is missing or non-numeric.
+ */
+const isSignatureTimeValid = (headerParts: IHeaderParts): boolean => {
+  const now = Math.floor(Date.now() / 1000);
+  const created = Number(headerParts?.created);
+  const expires = Number(headerParts?.expires);
+  if (!isFinite(created) || !isFinite(expires)) return false;
+  if (created > now) return false;
+  if (expires < now) return false;
+  return true;
+};
+
 const verifyHeader = async ({ headerParts, body, publicKey }: IVerifyHeader) => {
   const { signingString } = await createSigningString({
     message: body,
@@ -112,12 +135,12 @@ const verifyHeader = async ({ headerParts, body, publicKey }: IVerifyHeader) => 
 
 export const isHeaderValid = async ({ header, body, publicKey }: IsHeaderValid) => {
   try {
-    const headerParts = splitAuthHeader(header);
-    const keyIdSplit = headerParts?.keyId?.split('|');
-    const subscriberId = keyIdSplit[0];
-    const keyId = keyIdSplit[1];
+    const headerParts = splitAuthHeader(header) as IHeaderParts;
 
-    const isValid = await verifyHeader({ headerParts: headerParts as IHeaderParts, body, publicKey });
+    // Reject replayed/expired signatures before verifying the signature itself.
+    if (!isSignatureTimeValid(headerParts)) return false;
+
+    const isValid = await verifyHeader({ headerParts, body, publicKey });
     return isValid;
   } catch (e) {
     return false;
