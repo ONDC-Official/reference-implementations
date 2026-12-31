@@ -2,7 +2,6 @@ import base64
 import datetime
 import os
 import re
-import json
 import fire as fire
 import nacl.encoding
 import nacl.hash
@@ -13,10 +12,11 @@ from cryptography.hazmat.primitives import serialization
 from Cryptodome.Cipher import AES
 from Cryptodome.Util.Padding import pad,unpad
 
-f = open(os.getenv("REQUEST_BODY_PATH", "request_body_raw_text.txt"), "r")
-request_body_raw_text = f.read()
-request_body_raw_text = json.loads(request_body_raw_text) # parse the string into a python dictionary object
-request_body_raw_text = json.dumps(request_body_raw_text, separators=(',', ':')) #minify the payload to remove any extra spaces and line breaks 
+# Sign the body exactly as it is sent. Re-serialising it with json.loads/json.dumps
+# changes the bytes (non-ASCII text, spaces, some numbers), so the receiver computes
+# a different digest and rejects the signature.
+with open(os.getenv("REQUEST_BODY_PATH", "request_body_raw_text.txt"), "r", encoding="utf-8", newline="") as f:
+    request_body_raw_text = f.read()
 
 def hash_message(msg: str):
     HASHER = nacl.hash.blake2b
@@ -74,8 +74,8 @@ def create_authorisation_header(request_body=request_body_raw_text, created=None
 
     subscriber_id = os.getenv("SUBSCRIBER_ID", "buyer-app.ondc.org")
     unique_key_id = os.getenv("UNIQUE_KEY_ID", "207")
-    header = f'"Signature keyId="{subscriber_id}|{unique_key_id}|ed25519",algorithm="ed25519",created=' \
-             f'"{created}",expires="{expires}",headers="(created) (expires) digest",signature="{signature}""'
+    header = f'Signature keyId="{subscriber_id}|{unique_key_id}|ed25519",algorithm="ed25519",created=' \
+             f'"{created}",expires="{expires}",headers="(created) (expires) digest",signature="{signature}"'
     return header
 
 
